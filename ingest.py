@@ -1,82 +1,20 @@
 """把 docs/ 內的 .txt / .md / .pdf 切塊、向量化、存進 Chroma。
-重複執行是安全的：同一份檔案會先刪掉舊區塊再寫入，已刪除的檔案也會一併清掉。"""
+
+新聞 .md（由 fetch_news.py 產生）開頭的 frontmatter 會被解析，
+標題、日期、網址、分類一併存進每個區塊的 metadata，回答時才能顯示來源連結與日期。
+
+重複執行是安全的：同一份檔案會先刪掉舊區塊再寫入，已刪除的檔案也會一併清掉。
+"""
 from pathlib import Path
 
 from pypdf import PdfReader
 
 from config import CHUNK_OVERLAP, CHUNK_SIZE, DOCS_DIR, get_collection
-from textutils import chunk_text
+from textutils import chunk_text, parse_frontmatter, strip_news_header
 
-
-import re
-from pathlib import Path
-import chromadb
 EXTENSIONS = {".txt", ".md", ".pdf"}
 
-def parse_markdown_with_metadata(filepath: Path) -> tuple[dict, str]:
-    """
-    解析含 YAML Frontmatter 的 .md 檔案。
-    回傳 (metadata_dict, clean_body_text)。
-    """
-    raw_text = filepath.read_text(encoding="utf-8")
-    meta = {
-        "source": filepath.name,
-        "title": filepath.stem,
-        "date": "",
-        "url": "",
-        "category": "",
-    }
 
-    match = re.match(r"^---\s*\n(.*?)\n---\s*\n(.*)$", raw_text, flags=re.DOTALL)
-    if not match:
-        return meta, raw_text.strip()
-
-    frontmatter_block, body = match.group(1), match.group(2)
-    for line in frontmatter_block.splitlines():
-        if ":" not in line:
-            continue
-        key, val = line.split(":", 1)
-        key = key.strip()
-        val = val.strip().strip('"').strip("'")
-        if key in meta:
-            meta[key] = val
-
-    return meta, body.strip()
-
-
-def ingest_documents(docs_dir: Path, collection, chunk_fn) -> None:
-    """讀取 docs/ 下所有 .md 並將日期與網址寫入 ChromaDB metadata。"""
-    ids = []
-    documents = []
-    metadatas = []
-
-    for md_file in sorted(docs_dir.glob("*.md")):
-        base_meta, body = parse_markdown_with_metadata(md_file)
-        chunks = chunk_fn(body)  # 使用你原本 textutils.py 的切塊函式
-
-        for idx, chunk in enumerate(chunks):
-            chunk_id = f"{md_file.stem}_chunk_{idx}"
-            chunk_meta = {
-                "source": str(base_meta["source"]),
-                "title": str(base_meta["title"]),
-                "date": str(base_meta["date"]),       # 存入新聞日期
-                "url": str(base_meta["url"]),         # 存入新聞網址
-                "category": str(base_meta["category"]),
-                "chunk_index": idx,
-            }
-            ids.append(chunk_id)
-            documents.append(chunk)
-            metadatas.append(chunk_meta)
-
-    if ids:
-        # 若原本使用 collection.upsert 或 collection.add（搭配自訂 embedding_fn），請維持原本寫入呼叫
-        collection.upsert(
-            ids=ids,
-            documents=documents,
-            metadatas=metadatas,
-        )
-        print(f"成功寫入 {len(ids)} 個文本區塊（含 date 與 url metadata）。")
-        
 def read_file(path: Path) -> str:
     if path.suffix.lower() == ".pdf":
         reader = PdfReader(str(path))
@@ -85,6 +23,17 @@ def read_file(path: Path) -> str:
         return path.read_text(encoding="utf-8-sig")
     except UnicodeDecodeError:
         return path.read_text(encoding="cp950")  # 台灣常見的舊編碼（Big5）
+
+
+def load_document(path: Path) -> tuple[dict, str]:
+    """回傳 (文件 metadata, 內文)。只有 .md 會解析 frontmatter。"""
+    text = read_file(path)
+    meta: dict = {}
+    if path.suffix.lower() == ".md":
+        meta, text = parse_frontmatter(text)
+        if meta.get("url"):  # 新聞檔：拿掉內文開頭重複的標題、日期、網址
+            text = strip_news_header(text)
+    return meta, text
 
 
 def main():
@@ -101,7 +50,7 @@ def main():
         source = path.relative_to(docs_dir).as_posix()
         current_sources.add(source)
         try:
-            text = read_file(path)
+            doc_meta, text = load_document(path)
         except Exception as e:
             print(f"略過 {source}：讀取失敗（{e}）")
             continue
@@ -112,14 +61,23 @@ def main():
             print(f"略過 {source}：沒有讀到文字（掃描版 PDF 需要先做 OCR）")
             continue
 
+        title = doc_meta.get("title") or path.stem
+        base_meta = {
+            "source": source,
+            "title": title,
+            "date": doc_meta.get("date", ""),
+            "url": doc_meta.get("url", ""),
+            "category": doc_meta.get("category", ""),
+        }
+
         # 每個區塊開頭加上文件標題，讓向量與關鍵字搜尋都知道這段出自哪裡
-        title = path.stem
         collection.upsert(
             ids=[f"{source}::{i}" for i in range(len(chunks))],
             documents=[f"【{title}】\n{c}" for c in chunks],
-            metadatas=[{"source": source, "chunk": i} for i in range(len(chunks))],
+            metadatas=[{**base_meta, "chunk": i} for i in range(len(chunks))],
         )
-        print(f"已匯入 {source}：{len(chunks)} 個區塊")
+        tag = f"（{base_meta['date']}）" if base_meta["date"] else ""
+        print(f"已匯入 {source}：{len(chunks)} 個區塊{tag}")
 
     # 清掉資料庫裡已不存在的檔案
     existing = collection.get(include=["metadatas"])

@@ -8,6 +8,7 @@ import ollama
 
 from config import LLM_MODEL, MAX_AGENT_STEPS, TOP_N
 from retrieval import Retriever
+from textutils import context_header
 
 ANSWER_SYSTEM = (
     "你是知識庫問答助手，一律使用繁體中文（台灣用語）回答。\n"
@@ -16,7 +17,8 @@ ANSWER_SYSTEM = (
     "2. 每個重點後面用 [編號] 標註出處，例如 [1]、[2]。\n"
     "3. 若資料只能回答一部分，就回答有資料的部分，並說明哪一部分「資料中沒有提到」。\n"
     "4. 若資料完全無法回答，只回答「資料中沒有提到」，不要補充其他內容。\n"
-    "5. 回答簡潔直接，數字與單位必須與資料完全一致。"
+    "5. 回答簡潔直接，數字與單位必須與資料完全一致。\n"
+    "6. 資料若標有發布日期，涉及時效的內容請註明該日期；不同日期的資料互相矛盾時，以較新的為準並說明。"
 )
 
 AGENT_SYSTEM = (
@@ -76,7 +78,7 @@ def _dedupe(items: list[str]) -> list[str]:
 
 
 def format_context(hits: list[dict]) -> str:
-    return "\n\n".join(f"[{i}] 來源：{h['source']}\n{h['text']}" for i, h in enumerate(hits, 1))
+    return "\n\n".join(f"[{i}] 來源：{context_header(h)}\n{h['text']}" for i, h in enumerate(hits, 1))
 
 
 # ---------------------------------------------------------------- 查詢改寫
@@ -183,7 +185,7 @@ def _run_search_tool(query: str, retriever: Retriever, state: dict) -> str:
         if h["id"] not in state["numbers"]:  # 跨多次查詢維持固定編號
             state["numbers"][h["id"]] = len(state["numbers"]) + 1
             state["hits"].append(h)
-        lines.append(f"[{state['numbers'][h['id']]}] 來源：{h['source']}\n{h['text']}")
+        lines.append(f"[{state['numbers'][h['id']]}] 來源：{context_header(h)}\n{h['text']}")
     return "\n\n".join(lines)
 
 

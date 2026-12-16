@@ -10,6 +10,7 @@
 import argparse
 
 from rag import Retriever, answer_question
+from textutils import format_sources
 
 
 def main():
@@ -61,65 +62,20 @@ def main():
 
         if result["hits"]:
             print("\n參考來源：")
-            for i, h in enumerate(result["hits"], 1):
-                print(f"  [{i}] {h['source']}（區塊 {h['chunk']}）")
+            print(format_sources(result["hits"]))
 
         if args.debug:
             print(f"\n[debug] 完整問題：{result['standalone']}")
             print(f"[debug] 查詢：{result['queries']}")
             for i, h in enumerate(result["hits"], 1):
                 score = "-" if h["score"] is None else f"{h['score']:.3f}"
-                print(f"[debug] [{i}] rerank 分數 {score}")
+                print(f"[debug] [{i}] {h['source']} 區塊 {h['chunk']}，rerank 分數 {score}")
 
         history += [
             {"role": "user", "content": question},
             {"role": "assistant", "content": result["answer"]},
         ]
-def format_context_with_metadata(retrieved_docs: list[str], retrieved_metas: list[dict]) -> str:
-    """將檢索片段與標題、日期、網址組裝成給 LLM 的參考上下文。"""
-    blocks = []
-    for i, (doc, meta) in enumerate(zip(retrieved_docs, retrieved_metas), start=1):
-        title = meta.get("title") or meta.get("source", "未知來源")
-        date = meta.get("date", "")
-        url = meta.get("url", "")
 
-        header = f"[資料 {i}] 標題：{title}"
-        if date:
-            header += f" | 發布日期：{date}"
-        if url:
-            header += f" | 來源網址：{url}"
-
-        blocks.append(f"{header}\n內容：{doc}")
-    return "\n\n---\n\n".join(blocks)
-
-
-def format_source_citations(retrieved_metas: list[dict]) -> str:
-    """從檢索到的 metadata 整理不重複的新聞來源連結與日期。"""
-    seen = set()
-    citations = []
-
-    for meta in retrieved_metas:
-        url = (meta.get("url") or "").strip()
-        date = (meta.get("date") or "").strip()
-        title = (meta.get("title") or meta.get("source") or "未命名文件").strip()
-
-        # 僅針對有網址的新聞資料去重顯示（若需顯示一般本地文件可移除 if not url）
-        if not url or url in seen:
-            continue
-        seen.add(url)
-
-        date_label = f"（{date}）" if date else ""
-        citations.append(f"- {title}{date_label}\n  連結：{url}")
-
-    if not citations:
-        return ""
-    return "\n\n📰 **參考新聞來源：**\n" + "\n".join(citations)
-
-
-# 在你的問答主流程（例如 answer_question）中結合使用：
-def build_final_response(llm_answer: str, retrieved_metas: list[dict]) -> str:
-    sources_section = format_source_citations(retrieved_metas)
-    return f"{llm_answer.strip()}{sources_section}"
 
 if __name__ == "__main__":
     main()

@@ -25,7 +25,16 @@ class Retriever:
         data = self.collection.get(include=["documents", "metadatas"])
         self.ids = data["ids"]
         self.by_id = {
-            i: {"id": i, "text": doc, "source": meta["source"], "chunk": meta["chunk"]}
+            i: {
+                "id": i,
+                "text": doc,
+                "source": meta["source"],
+                "chunk": meta.get("chunk", 0),
+                "title": meta.get("title") or meta["source"],
+                "date": meta.get("date", ""),
+                "url": meta.get("url", ""),
+                "category": meta.get("category", ""),
+            }
             for i, doc, meta in zip(data["ids"], data["documents"], data["metadatas"])
         }
         self.bm25 = (

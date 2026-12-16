@@ -1,4 +1,5 @@
 import hashlib
+import json
 import re
 import time
 import xml.etree.ElementTree as ET
@@ -141,7 +142,7 @@ def save_markdown(filepath: Path, article: dict, category_name: str, body: str) 
     safe_title = article["title"].replace('"', '\\"')
     content = (
         f"---\n"
-        f'title: "{safe_title}"\n'
+        f'title: {json.dumps(article["title"], ensure_ascii=False)}\n'
         f'date: "{article["date"]}"\n'
         f'url: "{article["url"]}"\n'
         f'category: "{category_name}"\n'
@@ -172,7 +173,11 @@ def fetch_all_news(limit_per_feed: int = 20, delay_sec: float = 0.8) -> None:
     for feed_key, feed_info in RSS_FEEDS.items():
         category_name = feed_info["name"]
         print(f"正在讀取 Yahoo奇摩新聞【{category_name}】RSS...")
-        items = parse_rss_items(feed_info["url"])[:limit_per_feed]
+        try:
+            items = parse_rss_items(feed_info["url"])[:limit_per_feed]
+        except Exception as e:
+            print(f"  [錯誤] 讀取【{category_name}】RSS 失敗，略過此分類：{e}")
+            continue
 
         for item in items:
             url_hash = get_url_hash(item["url"])

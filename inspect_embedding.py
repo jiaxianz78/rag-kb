@@ -111,11 +111,23 @@ def cmd_query(a):
         include=["documents", "metadatas", "distances"],
     )
     for doc, meta, dist in zip(res["documents"][0], res["metadatas"][0], res["distances"][0]):
-        print(f"距離 {dist:.3f}（相似度 {1 - dist:.3f}）  {meta['source']} #{meta['chunk']}")
+        print(f"距離 {dist:.3f}（相似度 {1 - dist:.3f}）  {meta.get('title') or meta['source']}（{meta.get('date') or '無日期'}） #{meta['chunk']}")
         print(f"    {doc[:50].replace(chr(10), ' ')}...\n")
 
 
-# 7. 2D 視覺化
+# 7. 2D 視覺化（依類別上色，而不是每個檔案一種顏色，否則新聞一多圖例就看不清楚）
+def group_of(meta):
+    """依 metadata 的分類歸組；舊資料沒有分類時，從檔名推測。"""
+    if meta.get("category"):
+        return f"新聞：{meta['category']}"
+    src = meta["source"]
+    if src.startswith("news_finance_"):
+        return "新聞：財經"
+    if src.startswith("news_technology_"):
+        return "新聞：科技"
+    return "食譜／筆記"
+
+
 def cmd_plot(a):
     import matplotlib.pyplot as plt
     import numpy as np
@@ -124,23 +136,36 @@ def cmd_plot(a):
     plt.rcParams["font.sans-serif"] = ["Microsoft JhengHei", "Noto Sans CJK TC", "PingFang TC", "sans-serif"]
     plt.rcParams["axes.unicode_minus"] = False
 
-    data = get_collection().get(include=["metadatas", "embeddings"])
+    col = get_collection()
+    data = col.get(include=["metadatas", "embeddings"])
     X = np.array(data["embeddings"])
-    sources = [m["source"] for m in data["metadatas"]]
+    groups = [group_of(m) for m in data["metadatas"]]
+    n = len(groups)
     if a.query:
         X = np.vstack([X, get_model().encode([a.query])])
 
-    pts = PCA(n_components=2).fit_transform(X)
-    n = len(sources)
+    pca = PCA(n_components=2)
+    pts = pca.fit_transform(X)
 
-    plt.figure(figsize=(8, 6))
-    for s in sorted(set(sources)):
-        idx = [i for i, x in enumerate(sources) if x == s]
-        plt.scatter(pts[idx, 0], pts[idx, 1], label=s, s=70)
+    plt.figure(figsize=(9, 6))
+    for g in sorted(set(groups)):
+        idx = [i for i, x in enumerate(groups) if x == g]
+        plt.scatter(pts[idx, 0], pts[idx, 1], label=f"{g}（{len(idx)} 塊）", s=60, alpha=0.75)
+
     if a.query:
-        plt.scatter(pts[n, 0], pts[n, 1], marker="*", s=300, c="black", label=f"問題：{a.query}")
-    plt.legend(fontsize=8)
-    plt.title("Embedding 空間（PCA 降到 2 維）")
+        id_index = {i: k for k, i in enumerate(data["ids"])}
+        res = col.query(query_texts=[a.query], n_results=min(4, n))
+        top = [id_index[i] for i in res["ids"][0] if i in id_index]
+        if top:
+            plt.scatter(
+                pts[top, 0], pts[top, 1], s=240, facecolors="none",
+                edgecolors="black", linewidths=1.5, label="最相近的 4 個區塊",
+            )
+        plt.scatter(pts[n, 0], pts[n, 1], marker="*", s=320, c="black", label=f"問題：{a.query}")
+
+    plt.legend(fontsize=9, loc="best")
+    kept = pca.explained_variance_ratio_.sum()
+    plt.title(f"Embedding 空間（PCA 降到 2 維，僅保留約 {kept:.0%} 的變異）")
     plt.tight_layout()
     plt.savefig("embedding_plot.png", dpi=150)
     print("已存成 embedding_plot.png")

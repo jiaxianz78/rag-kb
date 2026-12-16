@@ -3,6 +3,8 @@ chromadb
 sentence-transformers
 rank-bm25
 pypdf
+requests
+beautifulsoup4
 
 # 選用：LangChain 對照版（langchain_demo.py）才需要
 # langchain-core
