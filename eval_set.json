@@ -1,0 +1,14 @@
+[
+  {"question": "滷肉飯要滷多久？", "sources": ["滷肉飯.md"], "answer_any": ["60", "一小時", "1 小時", "一個小時"]},
+  {"question": "滷肉飯要用豬的哪個部位？", "sources": ["滷肉飯.md"], "answer_any": ["五花"]},
+  {"question": "三杯雞要用哪種麻油？", "sources": ["三杯雞.md"], "answer_any": ["黑麻油"]},
+  {"question": "三杯雞的九層塔什麼時候放？", "sources": ["三杯雞.md"], "answer_any": ["最後", "熄火"]},
+  {"question": "吃素的人可以用什麼代替三杯雞的雞肉？", "sources": ["三杯雞.md"], "answer_any": ["杏鮑菇"]},
+  {"question": "蔥油餅的麵糰要醒多久？", "sources": ["蔥油餅.md"], "answer_any": ["30"]},
+  {"question": "蔥油餅用幾度的熱水和麵？", "sources": ["蔥油餅.md"], "answer_any": ["80"]},
+  {"question": "番茄炒蛋的蛋液加什麼會更滑嫩？", "sources": ["番茄炒蛋.md"], "answer_any": ["牛奶"]},
+  {"question": "番茄要怎麼輕鬆去皮？", "sources": ["番茄炒蛋.md"], "answer_any": ["滾水", "燙"]},
+  {"question": "哪些料理會用到米酒？", "sources": ["滷肉飯.md", "三杯雞.md"], "answer_all": ["滷肉飯", "三杯雞"]},
+  {"question": "紅燒牛肉麵怎麼做？", "sources": []},
+  {"question": "披薩的麵糰要發酵多久？", "sources": []}
+]

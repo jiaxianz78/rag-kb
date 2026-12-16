@@ -1,0 +1,11 @@
+ollama>=0.4
+chromadb
+sentence-transformers
+rank-bm25
+pypdf
+
+# 選用：LangChain 對照版（langchain_demo.py）才需要
+# langchain-core
+# langchain-chroma
+# langchain-huggingface
+# langchain-ollama
