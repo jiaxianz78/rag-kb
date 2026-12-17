@@ -2,15 +2,14 @@ import chromadb
 from chromadb.utils import embedding_functions
 
 # ---- 路徑 ----
-DOCS_DIR = "docs"        # 放你的筆記 / 文件
+DOCS_DIR = "docs"        # 文件
 DB_DIR = "chroma_db"     # 向量資料庫儲存位置
 COLLECTION = "my_notes"
 
-# ---- 模型 ----
-EMBED_MODEL = "paraphrase-multilingual-MiniLM-L12-v2"      # 嵌入模型（多語言，本機）
-RERANK_MODEL = "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1"  # 重排序模型（多語言，本機）
+# ---- 模型 ----paraphrase-multilingual-MiniLM-L12-v2
+EMBED_MODEL = "BAAI/bge-m3"   # 嵌入模型
+RERANK_MODEL = "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1"  # 重排序模型
 LLM_MODEL = "qwen2.5:7b"                                    # 生成模型（Ollama）
-# 想要更好的重排序效果可改用 "BAAI/bge-reranker-v2-m3"（約 2GB，較慢）
 
 # ---- 切塊 ----
 CHUNK_SIZE = 600         # 每塊最多約 600 字
@@ -37,3 +36,5 @@ def get_collection():
         embedding_function=embed_fn,
         metadata={"hnsw:space": "cosine"},
     )
+
+
