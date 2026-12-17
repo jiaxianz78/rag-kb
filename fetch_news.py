@@ -13,6 +13,7 @@ from bs4 import BeautifulSoup
 
 # 多媒體新聞來源設定：Yahoo 走 RSS，東森與民視走網頁列表解析
 NEWS_SOURCES = {
+    # ---- Yahoo奇摩新聞 ----
     "yahoo_finance": {
         "type": "rss",
         "source": "Yahoo奇摩新聞",
@@ -25,6 +26,25 @@ NEWS_SOURCES = {
         "name": "科技",
         "url": "https://tw.news.yahoo.com/rss/technology",
     },
+    "yahoo_world": {
+        "type": "rss",
+        "source": "Yahoo奇摩新聞",
+        "name": "國際",
+        "url": "https://tw.news.yahoo.com/rss/world",
+    },
+    "yahoo_politics": {
+        "type": "rss",
+        "source": "Yahoo奇摩新聞",
+        "name": "政治",
+        "url": "https://tw.news.yahoo.com/rss/politics",
+    },
+    "yahoo_lifestyle": {
+        "type": "rss",
+        "source": "Yahoo奇摩新聞",
+        "name": "生活",
+        "url": "https://tw.news.yahoo.com/rss/lifestyle",
+    },
+    # ---- 東森新聞 ----
     "ebc_realtime": {
         "type": "html_ebc",
         "source": "東森新聞",
@@ -37,6 +57,25 @@ NEWS_SOURCES = {
         "name": "財經",
         "url": "https://news.ebc.net.tw/news/finance",
     },
+    "ebc_world": {
+        "type": "html_ebc",
+        "source": "東森新聞",
+        "name": "國際",
+        "url": "https://news.ebc.net.tw/news/world",
+    },
+    "ebc_politics": {
+        "type": "html_ebc",
+        "source": "東森新聞",
+        "name": "政治",
+        "url": "https://news.ebc.net.tw/news/politics",
+    },
+    "ebc_living": {
+        "type": "html_ebc",
+        "source": "東森新聞",
+        "name": "生活",
+        "url": "https://news.ebc.net.tw/news/living",
+    },
+    # ---- 民視新聞 ----
     "ftv_realtime": {
         "type": "html_ftv",
         "source": "民視新聞",
@@ -47,7 +86,25 @@ NEWS_SOURCES = {
         "type": "html_ftv",
         "source": "民視新聞",
         "name": "財經",
-        "url": "https://www.ftvnews.com.tw/news/finance",
+        "url": "https://www.ftvnews.com.tw/tag/財經",
+    },
+    "ftv_world": {
+        "type": "html_ftv",
+        "source": "民視新聞",
+        "name": "國際",
+        "url": "https://www.ftvnews.com.tw/tag/國際",
+    },
+    "ftv_politics": {
+        "type": "html_ftv",
+        "source": "民視新聞",
+        "name": "政治",
+        "url": "https://www.ftvnews.com.tw/tag/政治",
+    },
+    "ftv_life": {
+        "type": "html_ftv",
+        "source": "民視新聞",
+        "name": "生活",
+        "url": "https://www.ftvnews.com.tw/tag/生活",
     },
 }
 
@@ -65,6 +122,7 @@ HEADERS = {
 
 EBC_ARTICLE_RE = re.compile(r"^https?://news\.ebc\.net\.tw/news/[a-z]+/\d+$")
 FTV_ARTICLE_RE = re.compile(r"^https?://www\.ftvnews\.com\.tw/news/detail/[0-9A-Za-z]+$")
+FTV_REALTIME_URL = "https://www.ftvnews.com.tw/realtime"
 
 # 過濾 Yahoo、東森、民視常見雜訊段落
 NOISE_PATTERNS = [
@@ -111,7 +169,6 @@ def parse_pub_date(pub_date_str: str) -> str:
     except Exception:
         pass
 
-    # 嘗試解析 ISO 格式或常見網頁日期格式 (YYYY-MM-DD HH:MM / YYYY/MM/DD HH:MM)
     cleaned = pub_date_str.strip().replace("/", "-")
     m = re.search(r"(\d{4}-\d{2}-\d{2})[T\s](\d{2}:\d{2})(?::(\d{2}))?", cleaned)
     if m:
@@ -158,7 +215,7 @@ def parse_rss_items(rss_url: str) -> list[dict]:
 
 
 def parse_html_list_items(list_url: str, url_pattern: re.Pattern) -> list[dict]:
-    """從東森或民視網頁列表萃取新聞標題與連結。"""
+    """從新聞網頁列表萃取新聞標題與連結。"""
     resp = requests.get(list_url, headers=HEADERS, timeout=15)
     resp.raise_for_status()
     resp.encoding = resp.apparent_encoding or "utf-8"
@@ -193,14 +250,37 @@ def parse_html_list_items(list_url: str, url_pattern: re.Pattern) -> list[dict]:
     return items
 
 
+def parse_ftv_list_items(list_url: str, category_name: str) -> list[dict]:
+    """解析民視新聞列表；若預設分類網址失效，自動從即時新聞首頁導覽列探索對應分類網址。"""
+    try:
+        items = parse_html_list_items(list_url, FTV_ARTICLE_RE)
+        if items:
+            return items
+    except Exception:
+        if list_url == FTV_REALTIME_URL:
+            raise
+
+    # 備援：從民視即時頁導覽列尋找同名分類連結
+    resp = requests.get(FTV_REALTIME_URL, headers=HEADERS, timeout=15)
+    resp.raise_for_status()
+    resp.encoding = resp.apparent_encoding or "utf-8"
+    soup = BeautifulSoup(resp.text, "html.parser")
+
+    for a in soup.find_all("a", href=True):
+        if a.get_text(strip=True) == category_name:
+            discovered_url = urljoin(FTV_REALTIME_URL, a["href"])
+            if discovered_url != list_url:
+                return parse_html_list_items(discovered_url, FTV_ARTICLE_RE)
+
+    return []
+
+
 def _extract_paragraphs(soup: BeautifulSoup) -> list[str]:
     """依不同新聞網站結構萃取內文段落。"""
-    # 1. Yahoo奇摩新聞
     yahoo_body = soup.select_one("div.caas-body")
     if yahoo_body:
         return [p.get_text(" ", strip=True) for p in yahoo_body.find_all("p")]
 
-    # 2. 東森新聞 (news.ebc.net.tw)
     ebc_body = (
         soup.select_one("div.fncnews-content")
         or soup.select_one("div.raw-style")
@@ -209,7 +289,6 @@ def _extract_paragraphs(soup: BeautifulSoup) -> list[str]:
     if ebc_body:
         return [p.get_text(" ", strip=True) for p in ebc_body.find_all("p")]
 
-    # 3. 民視新聞 (ftvnews.com.tw)
     ftv_parts = soup.select("div#preface, div#newscontent, article.article-body")
     if ftv_parts:
         paragraphs = []
@@ -218,7 +297,6 @@ def _extract_paragraphs(soup: BeautifulSoup) -> list[str]:
         if paragraphs:
             return paragraphs
 
-    # 4. 通用 <article> 備案
     article_tag = soup.find("article")
     if article_tag:
         return [p.get_text(" ", strip=True) for p in article_tag.find_all("p")]
@@ -271,7 +349,6 @@ def fetch_article_detail(
         if not extracted_date and meta_date:
             extracted_date = meta_date
 
-        # 移除腳本、樣式、廣告與延伸閱讀區塊
         for tag in soup.select(
             "script, style, nav, footer, figure, "
             ".caas-readmore, .caas-da, .caas-attr, .caas-share, "
@@ -343,7 +420,7 @@ def fetch_all_news(limit_per_feed: int = 15, delay_sec: float = 0.8) -> None:
             elif source_type == "html_ebc":
                 items = parse_html_list_items(feed_info["url"], EBC_ARTICLE_RE)[:limit_per_feed]
             elif source_type == "html_ftv":
-                items = parse_html_list_items(feed_info["url"], FTV_ARTICLE_RE)[:limit_per_feed]
+                items = parse_ftv_list_items(feed_info["url"], category_name)[:limit_per_feed]
             else:
                 continue
         except Exception as e:
@@ -377,4 +454,4 @@ def fetch_all_news(limit_per_feed: int = 15, delay_sec: float = 0.8) -> None:
 
 
 if __name__ == "__main__":
-    fetch_all_news(limit_per_feed=15)
+    fetch_all_news(limit_per_feed=15)   
